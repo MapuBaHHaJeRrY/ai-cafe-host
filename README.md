@@ -21,11 +21,11 @@ AI-хост для кафе, ресторанов и баров Virginia Beach O
 
 ## Деплой (Render + Supabase, как HaulLane)
 
-1. Supabase: создать проект (или использовать существующий — таблицы не пересекаются с HaulLane по именам? **Внимание:** имена таблиц общие (`users`, `sessions`…), поэтому для AI Host нужен **отдельный проект Supabase** или отдельная схема. Рекомендуется отдельный бесплатный проект.)
+1. Supabase: **отдельный проект не нужен.** На бесплатном тарифе Supabase только 2 активных проекта (уже заняты HaulLane и ai-frontdesk), поэтому AI Host делит проект **ai-frontdesk** с другими приложениями: тот же `DATABASE_URL`, но своя схема PostgreSQL. В Environment задайте `DB_SCHEMA=cafe` — при первом запуске сервер сам создаст схему `cafe` и все таблицы внутри неё, данные отеля/магазина не пересекаются. (Если позже появится отдельный проект — просто уберите `DB_SCHEMA`, таблицы создадутся в `public`, как раньше.)
 2. В Supabase: **Connect → Session pooler**, скопировать строку, заменить `[YOUR-DATABASE-PASSWORD]` на пароль базы.
 3. GitHub: залить файлы в приватный репозиторий.
 4. Render: **New → Web Service** (регион Virginia) или Blueprint по `render.yaml`: Build `npm install --omit=dev`, Start `node server.js`, Health Check `/api/health`.
-5. Environment: `DATABASE_URL` (строка из шага 2), `ADMIN_PASSWORD` (придумать и сохранить), `NODE_VERSION=24`, `COOKIE_SECURE=1`.
+5. Environment: `DATABASE_URL` (строка из шага 2), `ADMIN_PASSWORD` (придумать и сохранить), `DB_SCHEMA=cafe` (общий проект Supabase с ai-frontdesk), `NODE_VERSION=24`, `COOKIE_SECURE=1`.
 6. Deploy. Таблицы создадутся сами при первом запуске, демо-меню и база знаний засеются. Проверка: `https://ВАШ-СЕРВИС.onrender.com/api/health` → `{"ok":true,"db":"postgresql"}`.
 7. Бесплатный Render засыпает после ~15 минут простоя; для платящего клиента — Starter $7/мес.
 

@@ -8,6 +8,23 @@ const PORT = process.env.PORT || 8080;
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
 const COOKIE_SECURE = process.env.COOKIE_SECURE === "1";
+const DB_SCHEMA = (process.env.DB_SCHEMA || "").trim();
+if (DB_SCHEMA && !/^[a-z][a-z0-9_]*$/.test(DB_SCHEMA)) {
+  throw new Error("Invalid DB_SCHEMA (expected /^[a-z][a-z0-9_]*$/): " + DB_SCHEMA);
+}
+// Qualified table name: with DB_SCHEMA set, every query hits that schema even if
+// a pooled connection's search_path were lost; without it, behavior is unchanged.
+const qname = t => DB_SCHEMA ? `"${DB_SCHEMA}"."${t}"` : t;
+async function ensureSchema(pool) {
+  if (!DB_SCHEMA) return;
+  const client = await pool.connect();
+  try {
+    await client.query(`CREATE SCHEMA IF NOT EXISTS "${DB_SCHEMA}"`);
+    await client.query(`SET search_path TO "${DB_SCHEMA}", public`);
+  } finally { client.release(); }
+  console.log(`Using PostgreSQL schema "${DB_SCHEMA}" (shared Supabase project).`);
+}
+
 const LANGS = ["en","ru","es","de","fr","pt","it","pl","uk","zh","ja","ko"];
 
 // ---------- default settings / knowledge / menu ----------
@@ -233,21 +250,25 @@ async function initDb(){
     ssl: /supabase|sslmode=require/.test(DATABASE_URL) ? { rejectUnauthorized:false } : undefined,
     max:10, connectionTimeoutMillis:15000, query_timeout:20000 });
   pool.on("error", e=>console.error("PostgreSQL pool error:", e.message));
+  if (DB_SCHEMA) pool.on("connect", client => {
+    client.query(`SET search_path TO "${DB_SCHEMA}", public`).catch(e=>console.error("SET search_path failed:", e.message));
+  });
+  await ensureSchema(pool);
   for(const t of TABLES){
-    await pool.query(`CREATE TABLE IF NOT EXISTS ${t} (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`);
-    await pool.query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS ${qname(t)} (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`);
+    await pool.query(`ALTER TABLE ${qname(t)} ENABLE ROW LEVEL SECURITY`);
   }
   console.log("Database connected, schema ready.");
   await seed();
 }
 async function all(t){
   if(!pool) return [...mem[t]];
-  const r = await pool.query(`SELECT data FROM ${t} ORDER BY created_at ASC`);
+  const r = await pool.query(`SELECT data FROM ${qname(t)} ORDER BY created_at ASC`);
   return r.rows.map(x=>x.data);
 }
 async function put(t,obj){
   if(!pool){ const i=mem[t].findIndex(x=>x.id===obj.id); if(i>=0) mem[t][i]=obj; else mem[t].push(obj); return obj; }
-  await pool.query(`INSERT INTO ${t}(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data`,[obj.id,JSON.stringify(obj)]);
+  await pool.query(`INSERT INTO ${qname(t)}(id,data) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data`,[obj.id,JSON.stringify(obj)]);
   return obj;
 }
 async function seed(){
