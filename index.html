@@ -80,6 +80,11 @@ footer{text-align:center;color:#6b858f;font-size:12px;padding:18px}
     <p id="roi_out" class="ok"></p>
     <h3>Reservations</h3><div id="t_res"></div><h3>Waitlist</h3><div id="t_wait"></div>
     <h3>Pickup orders</h3><div id="t_ord"></div><h3>Leads</h3><div id="t_lead"></div>
+    <h3>🔔 Owner email notifications</h3><p id="notifyStatus">Not configured — add notify email + Resend API key below.</p>
+    <label>Notify email (owner)</label><input id="s_notify_email" type="email" placeholder="owner@example.com">
+    <label>Resend API key</label><input id="s_resend_key" type="password" placeholder="re_...">
+    <label>Webhook URL (optional)</label><input id="s_webhook" placeholder="https://...">
+    <button class="btn2" id="notifyTestBtn">Send test notification</button><p id="notifyTestOut"></p>
     <h3>Settings</h3><label>Restaurant name</label><input id="s_name"><label>Hours</label><input id="s_hours">
     <label>Phone</label><input id="s_phone"><label>Address</label><input id="s_addr">
     <button class="btn2" id="s_save">Save settings</button>
@@ -189,6 +194,10 @@ async function loadDash(){
   $("t_lead").innerHTML=tbl(tag(d.leads,"leads"),["kind","phone","details","status"]);
   document.querySelectorAll("select[data-coll]").forEach(s=>s.onchange=async()=>{await api("/api/admin/"+s.dataset.coll+"/"+s.dataset.id,"PATCH",{status:s.value});loadDash();});
   $("s_name").value=d.settings.name;$("s_hours").value=d.settings.hours;$("s_phone").value=d.settings.phone;$("s_addr").value=d.settings.address;
+  $("s_notify_email").value=d.settings.notify_email||"";$("s_resend_key").value=d.settings.resend_api_key||"";$("s_webhook").value=d.settings.notify_webhook_url||"";
+  const ns=d.notify_status||{};
+  $("notifyStatus").innerHTML=ns.configured?("✅ Configured: "+[ns.email?"email":null,ns.webhook?"webhook":null].filter(Boolean).join(" + "))
+    :"Not configured — add notify email + Resend API key below, Save settings, then send a test.";
   const know=await api("/api/admin/knowledge");$("k_json").value=JSON.stringify(know.answers,null,1);
   roi();
 }
@@ -197,7 +206,9 @@ function roi(){const v=id=>Number($(id).value)||0;const rec=v("roi_calls")*v("ro
 ["roi_calls","roi_check","roi_rec","roi_plan"].forEach(id=>$(id).addEventListener("input",roi));
 $("a_login").onclick=async()=>{try{await api("/api/login","POST",{username:$("a_user").value,password:$("a_pass").value});loadDash();}catch(e){$("a_err").textContent="⚠️ "+e.message;}};
 $("a_logout").onclick=async()=>{await api("/api/logout","POST",{});location.reload();};
-$("s_save").onclick=async()=>{await api("/api/admin/settings","PUT",{name:$("s_name").value,hours:$("s_hours").value,phone:$("s_phone").value,address:$("s_addr").value});$("adm_out").textContent="✅ Settings saved";};
+$("s_save").onclick=async()=>{await api("/api/admin/settings","PUT",{name:$("s_name").value,hours:$("s_hours").value,phone:$("s_phone").value,address:$("s_addr").value,notify_email:$("s_notify_email").value,resend_api_key:$("s_resend_key").value,notify_webhook_url:$("s_webhook").value});$("adm_out").textContent="✅ Settings saved";loadDash();};
+$("notifyTestBtn").onclick=async()=>{try{const r=await api("/api/admin/notify-test","POST",{});
+  $("notifyTestOut").textContent=r.configured?JSON.stringify(r.results):"Not configured — save notify email + Resend key first.";}catch(e){$("notifyTestOut").textContent="⚠️ "+e.message;}};
 $("k_save").onclick=async()=>{try{await api("/api/admin/knowledge","PUT",{answers:JSON.parse($("k_json").value)});$("adm_out").textContent="✅ Knowledge saved";}catch(e){$("adm_out").textContent="⚠️ "+e.message;}};
 (async()=>{cfg=await api("/api/config");$("hname").textContent=cfg.name;$("htag").textContent=cfg.tagline+" · "+cfg.hours;
   $("r_date").value=new Date().toISOString().slice(0,10);applyLang();renderMenu();greet();})();

@@ -35,6 +35,7 @@ const DEFAULT_SETTINGS = {
   address: "2100 Pacific Ave, Virginia Beach, VA",
   phone: "+1 (757) 555-0142",
   deliveryCommissionPct: 25,
+  notify_email: "", resend_api_key: "", notify_webhook_url: "",
   menu: [
     { id:"m1", name:"Crab Cake Sandwich", price:18.5, desc:"Lump crab, remoulade, brioche, fries" },
     { id:"m2", name:"Boardwalk Burger", price:16.0, desc:"Smash burger, cheddar, pickles, fries" },
@@ -235,7 +236,7 @@ const KEYWORDS = {
 
 // ---------- storage ----------
 let pool = null;
-const mem = { users:[], sessions:[], conversations:[], messages:[], reservations:[], waitlist:[], orders:[], leads:[], settings:[], knowledge:[], activity:[] };
+const mem = { users:[], sessions:[], conversations:[], messages:[], reservations:[], waitlist:[], orders:[], leads:[], settings:[], knowledge:[], activity:[], notifications:[] };
 const TABLES = Object.keys(mem);
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -283,6 +284,54 @@ async function seed(){
 async function getSettings(){ const s=await all("settings"); return s[0]||{id:"main",...DEFAULT_SETTINGS}; }
 async function getKnowledge(){ const k=await all("knowledge"); return k[0]||{id:"main",answers:A,keywords:KEYWORDS}; }
 async function logActivity(type,text){ await put("activity",{id:id(),type,text,created_at:now()}); }
+// ---------- owner email notifications (Resend; webhook optional) ----------
+// Config: admin settings (DB) with env fallbacks. Never crashes the app;
+// every attempt is written to the notifications log. Mirrors AI Front Desk.
+const SECRET_SETTINGS = ["resend_api_key"];
+function maskedSettings(s){ const m={...s}; for(const k of SECRET_SETTINGS) if(m[k]) m[k]="••••••••"; return m; }
+async function notifyConfig(){
+  const s=await getSettings();
+  return { webhook:s.notify_webhook_url||process.env.NOTIFY_WEBHOOK_URL||"",
+    email:s.notify_email||process.env.NOTIFY_EMAIL||"",
+    resendKey:s.resend_api_key||process.env.RESEND_API_KEY||"", biz:s.name };
+}
+async function fetchTimeout(url,opts,ms=6000){
+  const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),ms);
+  try{ return await fetch(url,{...opts,signal:ctl.signal}); } finally{ clearTimeout(t); }
+}
+async function notify(type,title,body){
+  const cfg=await notifyConfig().catch(()=>({}));
+  const channels=[];
+  if(cfg.webhook) channels.push(["webhook",async()=>{
+    const r=await fetchTimeout(cfg.webhook,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({type,title,body,business:cfg.biz,ts:now()})});
+    if(!r.ok) throw new Error("HTTP "+r.status); }]);
+  if(cfg.email&&cfg.resendKey) channels.push(["email",async()=>{
+    const r=await fetchTimeout("https://api.resend.com/emails",
+      {method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${cfg.resendKey}`},
+       body:JSON.stringify({from:"AI Host <onboarding@resend.dev>",to:[cfg.email],
+         subject:`[${cfg.biz}] ${title}`,text:body})});
+    if(!r.ok) throw new Error("HTTP "+r.status); }]);
+  const log=(channel,status,detail)=>put("notifications",{id:id(),type,title,body,channel,status,detail,created_at:now()}).catch(()=>{});
+  if(!channels.length){
+    await log("none","not_configured",cfg.email&&!cfg.resendKey
+      ?"Email set but no Resend API key":"No channel configured (email/webhook) — event is in the dashboard");
+    return {configured:false};
+  }
+  const results=[];
+  for(const [channel,fn] of channels){
+    try{ await fn(); await log(channel,"sent",""); results.push({channel,status:"sent"}); }
+    catch(e){ await log(channel,"failed",String(e.message||e).slice(0,200)); results.push({channel,status:"failed"}); }
+  }
+  return {configured:true,results};
+}
+const notifyAsync=(type,title,body)=>{ notify(type,title,body).catch(e=>console.error("notify:",e.message)); };
+async function notifyStatus(){
+  const cfg=await notifyConfig().catch(()=>({}));
+  return {email:!!(cfg.email&&cfg.resendKey),email_set:!!cfg.email,webhook:!!cfg.webhook,
+    configured:!!(cfg.webhook||(cfg.email&&cfg.resendKey))};
+}
+
 
 // ---------- chat brain ----------
 function detectIntent(msg,keywords){
@@ -330,6 +379,8 @@ const server = http.createServer(async (req,res)=>{
       const reply = fill(tpl,s);
       await put("messages",{id:id(),conversation_id:conv.id,role:"guest",text:String(b.message||""),lang,created_at:now()});
       await put("messages",{id:id(),conversation_id:conv.id,role:"ai",text:reply,lang,intent,created_at:now()});
+      if(intent==="fallback"&&String(b.message||"").trim())
+        notifyAsync("unanswered_question","❓ Guest question needs a human",`"${String(b.message).slice(0,300)}" (${lang}) — reply from the AI Host dashboard.`);
       return send(res,200,{conversationId:conv.id,intent,reply});
     }
     if(p==="/api/reservations"&&req.method==="POST"){
@@ -337,6 +388,8 @@ const server = http.createServer(async (req,res)=>{
       if(!b.name||!b.phone||!b.date||!b.time) return send(res,400,{error:"name, phone, date, time required"});
       const r={id:id(),kind:b.kind||"table",name:b.name,phone:b.phone,date:b.date,time:b.time,party_size:Number(b.party_size)||2,notes:b.notes||"",status:"confirmed",created_at:now()};
       await put("reservations",r); await logActivity("reservation",`Reservation ${r.date} ${r.time}, party of ${r.party_size} (${r.name})`);
+      notifyAsync("new_reservation",r.kind==="group"?"🎉 New group/party reservation":"📅 New table reservation",
+        `${r.name} · ${r.phone}\n${r.date} ${r.time} · party of ${r.party_size}${r.notes?"\n"+r.notes:""}`);
       return send(res,201,{ok:true,reservation:r,confirmation:`Table for ${r.party_size} on ${r.date} at ${r.time} confirmed for ${r.name}. SMS confirmation sent to ${r.phone} (simulation).`});
     }
     if(p==="/api/waitlist"&&req.method==="POST"){
@@ -345,6 +398,7 @@ const server = http.createServer(async (req,res)=>{
       const wl=await all("waitlist"); const waiting=wl.filter(x=>x.status==="waiting").length;
       const w={id:id(),name:b.name,phone:b.phone,party_size:Number(b.party_size)||2,position:waiting+1,eta_min:(waiting+1)*10,status:"waiting",created_at:now()};
       await put("waitlist",w); await logActivity("waitlist",`Waitlist join: ${w.name}, party of ${w.party_size}, position ${w.position}`);
+      notifyAsync("waitlist_join","⏳ New waitlist guest",`${w.name} · ${w.phone} · party of ${w.party_size} · position ${w.position} (~${w.eta_min} min)`);
       return send(res,201,{ok:true,waitlist:w,message:`You're #${w.position} in line (~${w.eta_min} min). We'll text ${w.phone} when your table is ready (simulation).`});
     }
     if(p==="/api/orders"&&req.method==="POST"){
@@ -357,12 +411,15 @@ const server = http.createServer(async (req,res)=>{
         commission_saved:Math.round(total*(s.deliveryCommissionPct||25))/100,
         pickup_in_min:20,status:"received",created_at:now()};
       await put("orders",o); await logActivity("order",`Pickup order $${o.total} (${o.name})`);
+      notifyAsync("pickup_order","🥡 New pickup order",
+        `${o.name}${o.phone?" · "+o.phone:""}\n${items.map(i=>i.name+" ×"+i.qty).join(", ")}\nTotal $${o.total.toFixed(2)} · ready in ~20 min`);
       return send(res,201,{ok:true,order:o,message:`Order received! Ready for pickup in ~20 minutes. Total $${o.total.toFixed(2)} — direct order, no delivery-app fees.`});
     }
     if(p==="/api/leads"&&req.method==="POST"){
       const b=await readBody(req);
       const l={id:id(),kind:b.kind||"missed_call",name:b.name||"",phone:b.phone||"",details:b.details||"",status:"new",created_at:now()};
       await put("leads",l); await logActivity("lead",`${l.kind} lead ${l.phone}`);
+      notifyAsync("lead","📞 New lead ("+l.kind+")",`${l.name?l.name+" · ":""}${l.phone}\n${l.details}`);
       return send(res,201,{ok:true,lead:l});
     }
     if(p==="/api/login"&&req.method==="POST"){
@@ -378,10 +435,10 @@ const server = http.createServer(async (req,res)=>{
     if(p.startsWith("/api/admin/")){
       const user=await sessionUser(req); if(!user) return send(res,401,{error:"login required"});
       if(p==="/api/admin/summary"&&req.method==="GET"){
-        const [convs,resv,wl,orders,leads,acts]=await Promise.all([all("conversations"),all("reservations"),all("waitlist"),all("orders"),all("leads"),all("activity")]);
+        const [convs,resv,wl,orders,leads,acts,notifs]=await Promise.all([all("conversations"),all("reservations"),all("waitlist"),all("orders"),all("leads"),all("activity"),all("notifications")]);
         const s=await getSettings();
         const orderTotal=orders.reduce((a,o)=>a+(o.total||0),0);
-        return send(res,200,{settings:s,
+        return send(res,200,{settings:maskedSettings(s),notify_status:await notifyStatus(),notifications:notifs.slice(-50).reverse(),
           kpi:{chats:convs.length,after_hours:convs.filter(c=>c.after_hours).length,
             reservations:resv.length,waitlist:wl.filter(w=>w.status==="waiting").length,
             orders:orders.length,order_total:Math.round(orderTotal*100)/100,
@@ -396,9 +453,14 @@ const server = http.createServer(async (req,res)=>{
         if(!row) return send(res,404,{error:"not found"});
         row.status=b.status||row.status; await put(m[1],row); return send(res,200,{ok:true,row});
       }
+      if(p==="/api/admin/notify-test"&&req.method==="POST"){
+        const r=await notify("test","🔔 Test notification","AI Host notifications are working. Reservations, waitlist, pickup orders and guest questions will arrive here instantly.");
+        return send(res,200,{ok:true,...r});
+      }
       if(p==="/api/admin/settings"&&req.method==="PUT"){
         const b=await readBody(req); const s=await getSettings();
-        const next={...s,...b,id:"main"}; await put("settings",next); return send(res,200,{ok:true,settings:next});
+        for(const k of SECRET_SETTINGS) if(b[k]!==undefined&&String(b[k]).startsWith("••")) delete b[k];
+        const next={...s,...b,id:"main"}; await put("settings",next); return send(res,200,{ok:true,settings:maskedSettings(next)});
       }
       if(p==="/api/admin/knowledge"&&req.method==="GET") return send(res,200,await getKnowledge());
       if(p==="/api/admin/knowledge"&&req.method==="PUT"){
