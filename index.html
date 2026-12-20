@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boardwalk Bistro — AI Host</title>
+<style>
+:root{--navy:#0b3b4f;--teal:#0e7c86;--sand:#f6efe3;--amber:#f2a541;--ink:#16303c}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(180deg,#eaf4f6,var(--sand));color:var(--ink)}
+header{background:linear-gradient(120deg,var(--navy),var(--teal));color:#fff;padding:18px 16px 12px}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 10px;opacity:.9;font-size:14px}
+.langs{display:flex;flex-wrap:wrap;gap:6px}.langs button{border:1px solid #ffffff66;background:transparent;color:#fff;border-radius:999px;padding:4px 10px;cursor:pointer;font-size:13px}
+.langs button.on{background:var(--amber);color:#222;border-color:var(--amber);font-weight:700}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;background:#fff;position:sticky;top:0;box-shadow:0 2px 10px #0001;z-index:5}
+nav button{border:0;background:#e8f0f2;border-radius:999px;padding:9px 14px;cursor:pointer;white-space:nowrap;font-weight:600}
+nav button.on{background:var(--navy);color:#fff}
+main{max-width:760px;margin:0 auto;padding:14px}
+.card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 4px 18px #0b3b4f14;margin-bottom:14px}
+#chatlog{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding:4px}
+.msg{max-width:85%;padding:10px 13px;border-radius:16px;line-height:1.4;font-size:15px}
+.msg.ai{background:#eef6f7;align-self:flex-start;border-bottom-left-radius:4px}
+.msg.me{background:var(--navy);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chips button{border:1px solid var(--teal);color:var(--teal);background:#fff;border-radius:999px;padding:7px 12px;cursor:pointer}
+.row{display:flex;gap:8px}.row input{flex:1}
+input,select,textarea{width:100%;padding:11px;border:1px solid #c9d8dd;border-radius:10px;font-size:15px;margin:4px 0 10px}
+label{font-size:13px;font-weight:600;color:#47626d}
+.btn{background:var(--amber);border:0;border-radius:12px;padding:12px 18px;font-weight:800;cursor:pointer;font-size:15px}
+.btn2{background:var(--navy);color:#fff;border:0;border-radius:12px;padding:12px 18px;font-weight:700;cursor:pointer}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:560px){.grid{grid-template-columns:1fr}}
+.menuitem{display:flex;justify-content:space-between;gap:10px;border:1px solid #e3ecee;border-radius:12px;padding:12px;margin-bottom:8px}
+.menuitem b{display:block}.menuitem small{color:#5b7480}.price{font-weight:800;color:var(--teal)}
+.qty{display:flex;align-items:center;gap:8px}.qty button{width:30px;height:30px;border-radius:50%;border:1px solid #c9d8dd;background:#fff;cursor:pointer;font-size:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{background:#eef6f7;border-radius:14px;padding:14px}.kpi b{font-size:24px;display:block;color:var(--navy)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 6px;border-bottom:1px solid #e7eff1;text-align:left;vertical-align:top}
+.note{background:#fff7e8;border:1px solid #f2d8a7;border-radius:12px;padding:12px;font-size:14px}
+.hidden{display:none}.ok{color:#177245;font-weight:700}.phone{background:#10222b;color:#dff3f5;border-radius:22px;padding:16px;font-size:14px;line-height:1.5;white-space:pre-wrap}
+footer{text-align:center;color:#6b858f;font-size:12px;padding:18px}
+</style></head><body>
+<header><h1 id="hname">Boardwalk Bistro</h1><p id="htag"></p><div class="langs" id="langs"></div></header>
+<nav id="tabs"></nav>
+<main>
+<section id="tab-chat" class="card">
+  <div id="chatlog"></div><div class="chips" id="chips"></div>
+  <div class="row"><input id="chatin" autocomplete="off"><button class="btn" id="sendbtn"></button></div>
+</section>
+<section id="tab-reserve" class="card hidden"><h2 data-i="reserve"></h2>
+  <div class="grid"><div><label data-i="name"></label><input id="r_name"></div>
+  <div><label data-i="phone"></label><input id="r_phone" inputmode="tel"></div>
+  <div><label data-i="date"></label><input id="r_date" type="date"></div>
+  <div><label data-i="time"></label><input id="r_time" type="time" value="19:00"></div>
+  <div><label data-i="party"></label><input id="r_party" type="number" min="1" max="40" value="2"></div>
+  <div><label data-i="kind"></label><select id="r_kind"><option value="table">Table</option><option value="group">Group / party</option></select></div></div>
+  <label data-i="notes"></label><textarea id="r_notes" rows="2"></textarea>
+  <button class="btn" id="r_btn"></button><p id="r_out"></p>
+</section>
+<section id="tab-waitlist" class="card hidden"><h2 data-i="waitlist"></h2><p class="note" data-i="waitnote"></p>
+  <label data-i="name"></label><input id="w_name"><label data-i="phone"></label><input id="w_phone" inputmode="tel">
+  <label data-i="party"></label><input id="w_party" type="number" min="1" max="20" value="2">
+  <button class="btn" id="w_btn"></button><p id="w_out"></p>
+</section>
+<section id="tab-pickup" class="card hidden"><h2 data-i="pickup"></h2><p class="note" data-i="picknote"></p>
+  <div id="menu"></div>
+  <label data-i="name"></label><input id="o_name"><label data-i="phone"></label><input id="o_phone" inputmode="tel">
+  <button class="btn" id="o_btn"></button> <b id="o_total"></b><p id="o_out"></p>
+</section>
+<section id="tab-call" class="card hidden"><h2 data-i="call"></h2>
+  <p class="note" data-i="callnote"></p>
+  <button class="btn2" id="missed_btn"></button> <button class="btn2" id="voice_btn"></button>
+  <div class="phone" id="phone" style="margin-top:12px"></div>
+</section>
+<section id="tab-admin" class="card hidden"><h2>Admin</h2>
+  <div id="loginbox"><label>Login</label><input id="a_user" value="admin"><label>Password</label><input id="a_pass" type="password">
+  <button class="btn" id="a_login">Login</button><p id="a_err"></p></div>
+  <div id="dash" class="hidden">
+    <div class="kpis" id="kpis"></div>
+    <h3>ROI calculator</h3><div class="grid">
+      <div><label>Missed calls / month</label><input id="roi_calls" type="number" value="120"></div>
+      <div><label>Avg. check $</label><input id="roi_check" type="number" value="65"></div>
+      <div><label>Recovery %</label><input id="roi_rec" type="number" value="25"></div>
+      <div><label>Plan $/mo</label><input id="roi_plan" type="number" value="199"></div></div>
+    <p id="roi_out" class="ok"></p>
+    <h3>Reservations</h3><div id="t_res"></div><h3>Waitlist</h3><div id="t_wait"></div>
+    <h3>Pickup orders</h3><div id="t_ord"></div><h3>Leads</h3><div id="t_lead"></div>
+    <h3>Settings</h3><label>Restaurant name</label><input id="s_name"><label>Hours</label><input id="s_hours">
+    <label>Phone</label><input id="s_phone"><label>Address</label><input id="s_addr">
+    <button class="btn2" id="s_save">Save settings</button>
+    <h3>Knowledge base (JSON answers)</h3><textarea id="k_json" rows="8"></textarea>
+    <button class="btn2" id="k_save">Save knowledge</button> <button class="btn2" id="a_logout">Logout</button>
+    <p id="adm_out"></p>
+  </div>
+</section>
+</main><footer>AI Host demo · Direct reservations &amp; pickup — no delivery-app commissions</footer>
+<script>
+const I={
+en:{chat:"💬 Chat",reserve:"📅 Reserve",waitlist:"⏳ Waitlist",pickup:"🥡 Pickup",call:"📞 Call / SMS",admin:"🔐 Admin",send:"Send",ask:"Ask about hours, parking, menu…",name:"Name",phone:"Phone",date:"Date",time:"Time",party:"Party size",kind:"Type",notes:"Notes (allergies, occasion…)",book:"Book table",join:"Join waitlist",order:"Place pickup order",waitnote:"We'll text you when your table is ready — stroll the Boardwalk instead of standing at the door.",picknote:"Order direct: ready in ~20 min, no delivery-app commissions.",callnote:"Simulations: missed-call SMS text-back and a night voice call. Real SMS/voice provider connects in production.",missed:"▶ Missed call → SMS",voice:"▶ Night voice call",chips:["Hours?","Parking?","Menu highlights","Book a table","Gluten-free?","Private party"]},
+ru:{chat:"💬 Чат",reserve:"📅 Бронь",waitlist:"⏳ Очередь",pickup:"🥡 Навынос",call:"📞 Звонок / SMS",admin:"🔐 Админ",send:"Отправить",ask:"Спросите про часы, парковку, меню…",name:"Имя",phone:"Телефон",date:"Дата",time:"Время",party:"Гостей",kind:"Тип",notes:"Комментарий (аллергии, повод…)",book:"Забронировать",join:"Встать в очередь",order:"Заказать навынос",waitnote:"Пришлём SMS, когда столик будет готов — прогуляйтесь по Boardwalk.",picknote:"Прямой заказ: готово за ~20 мин, без комиссий приложений доставки.",callnote:"Симуляции: SMS-ответ на пропущенный звонок и ночной голосовой звонок.",missed:"▶ Пропущенный звонок → SMS",voice:"▶ Ночной звонок",chips:["Часы работы?","Парковка?","Фирменные блюда","Забронировать столик","Без глютена?","Банкет"]},
+es:{chat:"💬 Chat",reserve:"📅 Reservar",waitlist:"⏳ Espera",pickup:"🥡 Recoger",call:"📞 Llamada / SMS",admin:"🔐 Admin",send:"Enviar",ask:"Pregunta horarios, parking, menú…",name:"Nombre",phone:"Teléfono",date:"Fecha",time:"Hora",party:"Personas",kind:"Tipo",notes:"Notas (alergias…)",book:"Reservar mesa",join:"Unirme a la espera",order:"Pedir para recoger",waitnote:"Te avisamos por SMS cuando tu mesa esté lista.",picknote:"Pedido directo: listo en ~20 min, sin comisiones.",callnote:"Simulaciones: SMS tras llamada perdida y llamada nocturna.",missed:"▶ Llamada perdida → SMS",voice:"▶ Llamada nocturna",chips:["¿Horarios?","¿Estacionamiento?","Menú","Reservar mesa","¿Sin gluten?","Evento privado"]},
+de:{chat:"💬 Chat",reserve:"📅 Reservieren",waitlist:"⏳ Warteliste",pickup:"🥡 Abholung",call:"📞 Anruf / SMS",admin:"🔐 Admin",send:"Senden",ask:"Zeiten, Parken, Menü fragen…",name:"Name",phone:"Telefon",date:"Datum",time:"Uhrzeit",party:"Personen",kind:"Art",notes:"Notizen (Allergien…)",book:"Tisch reservieren",join:"Warteliste beitreten",order:"Abholung bestellen",waitnote:"Wir texten, sobald Ihr Tisch bereit ist.",picknote:"Direkt bestellen: in ~20 Min. fertig, ohne App-Gebühren.",callnote:"Simulationen: SMS nach verpasstem Anruf und Nachtanruf.",missed:"▶ Verpasster Anruf → SMS",voice:"▶ Nachtanruf",chips:["Öffnungszeiten?","Parken?","Menü-Highlights","Tisch reservieren","Glutenfrei?","Feier"]},
+fr:{chat:"💬 Chat",reserve:"📅 Réserver",waitlist:"⏳ Attente",pickup:"🥡 À emporter",call:"📞 Appel / SMS",admin:"🔐 Admin",send:"Envoyer",ask:"Horaires, parking, menu…",name:"Nom",phone:"Téléphone",date:"Date",time:"Heure",party:"Personnes",kind:"Type",notes:"Notes (allergies…)",book:"Réserver",join:"Rejoindre l'attente",order:"Commander",waitnote:"SMS dès que votre table est prête.",picknote:"Commande directe : prête en ~20 min, sans frais d'apps.",callnote:"Simulations : SMS après appel manqué et appel de nuit.",missed:"▶ Appel manqué → SMS",voice:"▶ Appel de nuit",chips:["Horaires ?","Parking ?","Menu","Réserver une table","Sans gluten ?","Événement"]},
+pt:{chat:"💬 Chat",reserve:"📅 Reservar",waitlist:"⏳ Espera",pickup:"🥡 Retirada",call:"📞 Chamada / SMS",admin:"🔐 Admin",send:"Enviar",ask:"Horários, estacionamento, cardápio…",name:"Nome",phone:"Telefone",date:"Data",time:"Hora",party:"Pessoas",kind:"Tipo",notes:"Notas (alergias…)",book:"Reservar mesa",join:"Entrar na espera",order:"Pedir retirada",waitnote:"Avisamos por SMS quando a mesa estiver pronta.",picknote:"Pedido direto: pronto em ~20 min, sem taxas.",callnote:"Simulações: SMS após chamada perdida e chamada noturna.",missed:"▶ Chamada perdida → SMS",voice:"▶ Chamada noturna",chips:["Horários?","Estacionamento?","Cardápio","Reservar mesa","Sem glúten?","Evento"]},
+it:{chat:"💬 Chat",reserve:"📅 Prenota",waitlist:"⏳ Attesa",pickup:"🥡 Asporto",call:"📞 Chiamata / SMS",admin:"🔐 Admin",send:"Invia",ask:"Orari, parcheggio, menu…",name:"Nome",phone:"Telefono",date:"Data",time:"Ora",party:"Ospiti",kind:"Tipo",notes:"Note (allergie…)",book:"Prenota tavolo",join:"Lista d'attesa",order:"Ordina asporto",waitnote:"SMS quando il tavolo è pronto.",picknote:"Ordine diretto: pronto in ~20 min, senza commissioni.",callnote:"Simulazioni: SMS dopo chiamata persa e chiamata notturna.",missed:"▶ Chiamata persa → SMS",voice:"▶ Chiamata notturna",chips:["Orari?","Parcheggio?","Menu","Prenota tavolo","Senza glutine?","Evento"]},
+pl:{chat:"💬 Czat",reserve:"📅 Rezerwacja",waitlist:"⏳ Kolejka",pickup:"🥡 Odbiór",call:"📞 Telefon / SMS",admin:"🔐 Admin",send:"Wyślij",ask:"Godziny, parking, menu…",name:"Imię",phone:"Telefon",date:"Data",time:"Godzina",party:"Osób",kind:"Rodzaj",notes:"Uwagi (alergie…)",book:"Rezerwuj stolik",join:"Dołącz do kolejki",order:"Zamów odbiór",waitnote:"Wyślemy SMS, gdy stolik będzie gotowy.",picknote:"Zamówienie bezpośrednie: gotowe w ~20 min, bez prowizji.",callnote:"Symulacje: SMS po nieodebranym połączeniu i nocny telefon.",missed:"▶ Nieodebrane → SMS",voice:"▶ Nocny telefon",chips:["Godziny?","Parking?","Menu","Rezerwacja stolika","Bezglutenowe?","Przyjęcie"]},
+uk:{chat:"💬 Чат",reserve:"📅 Бронь",waitlist:"⏳ Черга",pickup:"🥡 На винос",call:"📞 Дзвінок / SMS",admin:"🔐 Адмін",send:"Надіслати",ask:"Години, паркування, меню…",name:"Ім'я",phone:"Телефон",date:"Дата",time:"Час",party:"Гостей",kind:"Тип",notes:"Коментар (алергії…)",book:"Забронювати",join:"Стати в чергу",order:"Замовити на винос",waitnote:"Надішлемо SMS, коли столик буде готовий.",picknote:"Пряме замовлення: готово за ~20 хв, без комісій.",callnote:"Симуляції: SMS після пропущеного дзвінка і нічний дзвінок.",missed:"▶ Пропущений дзвінок → SMS",voice:"▶ Нічний дзвінок",chips:["Години роботи?","Паркування?","Меню","Забронювати столик","Без глютену?","Банкет"]},
+zh:{chat:"💬 聊天",reserve:"📅 预订",waitlist:"⏳ 排队",pickup:"🥡 自取",call:"📞 电话/SMS",admin:"🔐 管理",send:"发送",ask:"问营业时间、停车、菜单…",name:"姓名",phone:"电话",date:"日期",time:"时间",party:"人数",kind:"类型",notes:"备注（过敏等）",book:"预订桌位",join:"加入排队",order:"下单自取",waitnote:"桌子准备好会短信通知您。",picknote:"直接下单：约20分钟备好，免平台费。",callnote:"模拟：未接来电短信回复与夜间语音来电。",missed:"▶ 未接来电 → SMS",voice:"▶ 夜间来电",chips:["营业时间？","停车？","招牌菜","预订桌位","无麸质？","私人聚会"]},
+ja:{chat:"💬 チャット",reserve:"📅 予約",waitlist:"⏳ 順番待ち",pickup:"🥡 テイクアウト",call:"📞 電話/SMS",admin:"🔐 管理",send:"送信",ask:"営業時間・駐車場・メニュー…",name:"名前",phone:"電話",date:"日付",time:"時間",party:"人数",kind:"種類",notes:"備考（アレルギー等）",book:"席を予約",join:"順番待ち登録",order:"注文する",waitnote:"席が空いたらSMSでお知らせします。",picknote:"直接注文：約20分、手数料なし。",callnote:"シミュレーション：不在着信SMSと夜間通話。",missed:"▶ 不在着信 → SMS",voice:"▶ 夜間通話",chips:["営業時間？","駐車場？","メニュー","席を予約","グルテンフリー？","貸切"]},
+ko:{chat:"💬 채팅",reserve:"📅 예약",waitlist:"⏳ 대기",pickup:"🥡 픽업",call:"📞 전화/SMS",admin:"🔐 관리자",send:"보내기",ask:"영업시간, 주차, 메뉴…",name:"이름",phone:"전화",date:"날짜",time:"시간",party:"인원",kind:"종류",notes:"메모 (알레르기 등)",book:"테이블 예약",join:"대기 등록",order:"픽업 주문",waitnote:"자리가 나면 문자로 알려드려요.",picknote:"직접 주문: 약 20분, 수수료 없음.",callnote:"시뮬레이션: 부재중 문자 회신과 야간 전화.",missed:"▶ 부재중 → SMS",voice:"▶ 야간 전화",chips:["영업시간?","주차?","메뉴","테이블 예약","글루텐프리?","단체 행사"]}
+};
+const LANGNAMES={en:"EN",ru:"RU",es:"ES",de:"DE",fr:"FR",pt:"PT",it:"IT",pl:"PL",uk:"UK",zh:"中文",ja:"日本語",ko:"한국어"};
+let lang=(navigator.language||"en").slice(0,2); if(!I[lang])lang="en";
+let cfg=null,convId=null,cart={};
+const $=id=>document.getElementById(id);
+const t=()=>I[lang];
+async function api(p,m,b){m=m||"GET";const r=await fetch(p,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||r.status);return d;}
+function applyLang(){
+  document.querySelectorAll("[data-i]").forEach(e=>e.textContent=t()[e.dataset.i]||e.dataset.i);
+  $("sendbtn").textContent=t().send;$("chatin").placeholder=t().ask;
+  $("r_btn").textContent=t().book;$("w_btn").textContent=t().join;$("o_btn").textContent=t().order;
+  $("missed_btn").textContent=t().missed;$("voice_btn").textContent=t().voice;
+  $("tabs").innerHTML=["chat","reserve","waitlist","pickup","call","admin"].map(x=>'<button data-tab="'+x+'" class="'+(x==="chat"?"on":"")+'">'+t()[x]+"</button>").join("");
+  document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+  $("langs").innerHTML=Object.keys(I).map(l=>'<button data-l="'+l+'" class="'+(l===lang?"on":"")+'">'+LANGNAMES[l]+"</button>").join("");
+  document.querySelectorAll("#langs button").forEach(b=>b.onclick=()=>{lang=b.dataset.l;applyLang();greet();});
+  const intents=["hours","parking","menu","reservation","dietary","groups"];
+  $("chips").innerHTML=t().chips.map((c,i)=>'<button data-intent="'+intents[i]+'">'+c+"</button>").join("");
+  document.querySelectorAll("#chips button").forEach(b=>b.onclick=()=>sendChat(b.textContent,b.dataset.intent));
+}
+function showTab(x){
+  ["chat","reserve","waitlist","pickup","call","admin"].forEach(s=>$("tab-"+s).classList.toggle("hidden",s!==x));
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===x));
+}
+function addMsg(text,who){const d=document.createElement("div");d.className="msg "+who;d.textContent=text;$("chatlog").appendChild(d);$("chatlog").scrollTop=1e6;}
+async function greet(){const d=await api("/api/chat","POST",{lang:lang,message:"",intent:"greeting",conversationId:convId});convId=d.conversationId;addMsg(d.reply,"ai");}
+async function sendChat(text,intent){
+  text=text||$("chatin").value.trim(); if(!text&&!intent)return;
+  if(text)addMsg(text,"me"); $("chatin").value="";
+  const d=await api("/api/chat","POST",{lang:lang,message:text,intent:intent,conversationId:convId});
+  convId=d.conversationId; addMsg(d.reply,"ai");
+  if(d.intent==="reservation")setTimeout(()=>showTab("reserve"),900);
+  if(d.intent==="waitlist")setTimeout(()=>showTab("waitlist"),900);
+  if(d.intent==="pickup")setTimeout(()=>showTab("pickup"),900);
+}
+$("sendbtn").onclick=()=>sendChat();
+$("chatin").addEventListener("keydown",e=>{if(e.key==="Enter")sendChat();});
+$("r_btn").onclick=async()=>{try{const d=await api("/api/reservations","POST",{name:$("r_name").value,phone:$("r_phone").value,date:$("r_date").value,time:$("r_time").value,party_size:$("r_party").value,kind:$("r_kind").value,notes:$("r_notes").value});$("r_out").innerHTML='<span class="ok">✅ '+d.confirmation+"</span>";}catch(e){$("r_out").textContent="⚠️ "+e.message;}};
+$("w_btn").onclick=async()=>{try{const d=await api("/api/waitlist","POST",{name:$("w_name").value,phone:$("w_phone").value,party_size:$("w_party").value});$("w_out").innerHTML='<span class="ok">✅ '+d.message+"</span>";}catch(e){$("w_out").textContent="⚠️ "+e.message;}};
+function renderMenu(){
+  $("menu").innerHTML=cfg.menu.map(m=>'<div class="menuitem"><div><b>'+m.name+"</b><small>"+(m.desc||"")+'</small></div><div><span class="price">$'+Number(m.price).toFixed(2)+'</span><div class="qty"><button data-dec="'+m.id+'">−</button><b>'+(cart[m.id]||0)+'</b><button data-inc="'+m.id+'">+</button></div></div></div>').join("");
+  document.querySelectorAll("[data-inc]").forEach(b=>b.onclick=()=>{cart[b.dataset.inc]=(cart[b.dataset.inc]||0)+1;renderMenu();});
+  document.querySelectorAll("[data-dec]").forEach(b=>b.onclick=()=>{cart[b.dataset.dec]=Math.max(0,(cart[b.dataset.dec]||0)-1);renderMenu();});
+  const total=cfg.menu.reduce((a,m)=>a+m.price*(cart[m.id]||0),0);
+  $("o_total").textContent=total?("Total: $"+total.toFixed(2)):"";
+}
+$("o_btn").onclick=async()=>{try{const items=Object.entries(cart).filter(([,q])=>q>0).map(([id,qty])=>({id:id,qty:qty}));
+  const d=await api("/api/orders","POST",{name:$("o_name").value,phone:$("o_phone").value,items:items});
+  $("o_out").innerHTML='<span class="ok">✅ '+d.message+"</span>";cart={};renderMenu();}catch(e){$("o_out").textContent="⚠️ "+e.message;}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+$("missed_btn").onclick=async()=>{
+  const ph=$("phone");ph.textContent="📞 19:42 — incoming call… front desk busy, call missed.";
+  await sleep(1200);ph.textContent+="\n\n🤖 SMS (30 sec later): Hi! Sorry we missed your call at "+cfg.name+". Want a table tonight or pickup? Reply here — AI host.";
+  await sleep(1400);ph.textContent+="\n\n👤 Guest: Table for 4 at 20:30 please";
+  await sleep(1200);ph.textContent+="\n\n🤖 SMS: Done! Table for 4 today 20:30. Show this text at the host stand. ✅ Recovered booking — no delivery/OTA commission.";
+  await api("/api/leads","POST",{kind:"missed_call_sms",phone:"+1 757 555 0100",details:"Table for 4 at 20:30 (simulation)"});
+};
+$("voice_btn").onclick=async()=>{
+  const lines=["📞 01:18 AM — call answered by AI voice host (restaurant closed).",
+  "🤖 AI: Thanks for calling "+cfg.name+". We're closed now, but I can book a table or take a pickup order for tomorrow.",
+  "👤 Caller: Table for 6 tomorrow at 7 pm, birthday.",
+  "🤖 AI: Got it — 6 guests, tomorrow 19:00, birthday noted. I'll text a confirmation. Anything else?",
+  "👤 Caller: That's all, thanks!",
+  "✅ Lead + reservation captured after hours, SMS confirmation sent (simulation)."];
+  const ph=$("phone");ph.textContent="";
+  for(const l of lines){ph.textContent+=(ph.textContent?"\n\n":"")+l;
+    if(window.speechSynthesis&&l.startsWith("🤖")){try{speechSynthesis.speak(new SpeechSynthesisUtterance(l.replace("🤖 AI: ","")));}catch(e){}}
+    await sleep(1300);}
+  await api("/api/leads","POST",{kind:"voice_call",phone:"+1 757 555 0101",details:"Table for 6 tomorrow 19:00 birthday (simulation)"});
+};
+function tbl(rows,cols){if(!rows.length)return "<p>—</p>";return "<table><tr>"+cols.map(c=>"<th>"+c+"</th>").join("")+"</tr>"+
+ rows.map(r=>"<tr>"+cols.map(c=>"<td>"+(r[c]??"")+"</td>").join("")+
+ '<td><select data-coll="'+r._c+'" data-id="'+r.id+'">'+["new","confirmed","seated","waiting","ready","received","done","cancelled"].map(s=>'<option '+(s===r.status?"selected":"")+">"+s+"</option>").join("")+"</select></td></tr>").join("")+"</table>";}
+async function loadDash(){
+  const d=await api("/api/admin/summary");$("loginbox").classList.add("hidden");$("dash").classList.remove("hidden");
+  const k=d.kpi;
+  $("kpis").innerHTML=[["Chats",k.chats],["After-hours",k.after_hours],["Reservations",k.reservations],["Waitlist now",k.waitlist],
+   ["Pickup orders",k.orders],["Pickup $","$"+k.order_total],["Commission saved","$"+k.commission_saved],["Leads",k.leads]]
+   .map(([a,b])=>'<div class="kpi"><b>'+b+"</b>"+a+"</div>").join("");
+  const tag=(rows,c)=>rows.map(r=>Object.assign({},r,{_c:c}));
+  $("t_res").innerHTML=tbl(tag(d.reservations,"reservations"),["date","time","name","party_size","status"]);
+  $("t_wait").innerHTML=tbl(tag(d.waitlist,"waitlist"),["name","party_size","position","status"]);
+  $("t_ord").innerHTML=tbl(tag(d.orders,"orders"),["name","total","status"]);
+  $("t_lead").innerHTML=tbl(tag(d.leads,"leads"),["kind","phone","details","status"]);
+  document.querySelectorAll("select[data-coll]").forEach(s=>s.onchange=async()=>{await api("/api/admin/"+s.dataset.coll+"/"+s.dataset.id,"PATCH",{status:s.value});loadDash();});
+  $("s_name").value=d.settings.name;$("s_hours").value=d.settings.hours;$("s_phone").value=d.settings.phone;$("s_addr").value=d.settings.address;
+  const know=await api("/api/admin/knowledge");$("k_json").value=JSON.stringify(know.answers,null,1);
+  roi();
+}
+function roi(){const v=id=>Number($(id).value)||0;const rec=v("roi_calls")*v("roi_check")*v("roi_rec")/100;
+  $("roi_out").textContent="Recovered revenue ≈ $"+rec.toFixed(0)+"/mo vs plan $"+v("roi_plan")+"/mo → net $"+(rec-v("roi_plan")).toFixed(0)+"/mo";}
+["roi_calls","roi_check","roi_rec","roi_plan"].forEach(id=>$(id).addEventListener("input",roi));
+$("a_login").onclick=async()=>{try{await api("/api/login","POST",{username:$("a_user").value,password:$("a_pass").value});loadDash();}catch(e){$("a_err").textContent="⚠️ "+e.message;}};
+$("a_logout").onclick=async()=>{await api("/api/logout","POST",{});location.reload();};
+$("s_save").onclick=async()=>{await api("/api/admin/settings","PUT",{name:$("s_name").value,hours:$("s_hours").value,phone:$("s_phone").value,address:$("s_addr").value});$("adm_out").textContent="✅ Settings saved";};
+$("k_save").onclick=async()=>{try{await api("/api/admin/knowledge","PUT",{answers:JSON.parse($("k_json").value)});$("adm_out").textContent="✅ Knowledge saved";}catch(e){$("adm_out").textContent="⚠️ "+e.message;}};
+(async()=>{cfg=await api("/api/config");$("hname").textContent=cfg.name;$("htag").textContent=cfg.tagline+" · "+cfg.hours;
+  $("r_date").value=new Date().toISOString().slice(0,10);applyLang();renderMenu();greet();})();
+</script></body></html>

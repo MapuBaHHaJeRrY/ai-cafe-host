@@ -1,0 +1,9 @@
+{
+  "name": "ai-cafe-host",
+  "version": "1.0.0",
+  "description": "AI Host for cafes, restaurants and bars — chat, reservations, waitlist, pickup ordering, missed-call SMS simulation, admin dashboard. Node + PostgreSQL (Supabase), 12 guest languages.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "pg": "^8.13.0" }
+}
